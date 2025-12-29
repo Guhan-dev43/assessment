@@ -13,11 +13,20 @@ class AssessmentController extends Controller
     /**
      * Show all assessments (dashboard)
      */
-    public function index()
-    {
-        $assessments = Assessment::all();
-        return view('assessment.dashboard', compact('assessments'));
-    }
+   public function index()
+{
+    $userId = Auth::id();
+
+    $assessments = Assessment::with([
+        'results' => function ($query) use ($userId) {
+            $query->where('user_id', $userId)
+                  ->latest('submitted_at');
+        }
+    ])->get();
+
+    return view('assessment.dashboard', compact('assessments'));
+}
+
 
     /**
      * Show a single assessment details (optional)
@@ -91,9 +100,8 @@ class AssessmentController extends Controller
             'submitted_at' => now(),
         ]);
 
-        // Redirect back to previous page if stored, otherwise show result page
-        $redirectTo = session('after_assessment', route('assessment.result', $result->id));
-        return redirect($redirectTo);
+        return redirect()->route('assessment.result', $result->id);
+
     }
 
     /**
@@ -110,4 +118,15 @@ class AssessmentController extends Controller
 
         return view('assessment.result', compact('result', 'totalMarks'));
     }
+
+    public function allResults($assessmentId)
+{
+    $results = AssessmentResult::with('assessment')
+        ->where('assessment_id', $assessmentId)
+        ->where('user_id', Auth::id())
+        ->orderByDesc('submitted_at')
+        ->get();
+
+    return view('assessment.all-results', compact('results'));
+}
 }
