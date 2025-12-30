@@ -4,25 +4,30 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Facades\Auth;
 use App\Models\Assessment;
 use App\Services\ResumeTextExtractor;
 
 class ResumeController extends Controller
 {
+    /**
+     * Show resume upload page
+     */
     public function showUpload()
     {
         return view('resume.upload');
     }
 
+    /**
+     * Handle resume upload & scoring
+     */
     public function handleUpload(Request $request, ResumeTextExtractor $extractor)
     {
-        // 1️⃣ Validate
+        // 1️⃣ Validate file
         $request->validate([
             'resume' => 'required|file|mimes:pdf,doc,docx|max:2048',
         ]);
 
-        // 2️⃣ Store file safely
+        // 2️⃣ Store file temporarily
         $file = $request->file('resume');
         $safeName = time() . '_' . str_replace(' ', '_', $file->getClientOriginalName());
 
@@ -30,43 +35,59 @@ class ResumeController extends Controller
         $fullPath = storage_path('app/public/' . $path);
 
         if (!file_exists($fullPath)) {
-            return back()->withErrors(['resume' => 'File save failed']);
+            return back()->withErrors(['resume' => 'File save failed. Please try again.']);
         }
 
-        // 3️⃣ Extract text
+        // 3️⃣ Extract resume text
         $resumeText = strtolower(trim($extractor->extract($fullPath)));
 
-        Storage::delete($path); // cleanup immediately
+        // Cleanup temp file
+        Storage::disk('public')->delete($path);
 
         if ($resumeText === '') {
-            return back()->withErrors(['resume' => 'Resume unreadable']);
+            return back()->withErrors(['resume' => 'Unable to read resume content.']);
         }
 
-        // 4️⃣ Match skills
+        // 4️⃣ Match resume with assessments
         $result = $this->matchAssessment($resumeText);
-        // dd($result);
 
         if (!$result) {
-            return back()->withErrors(['resume' => 'No assessments found']);
+            return back()->withErrors(['resume' => 'No matching assessments found.']);
         }
+
+        // 5️⃣ Calculate score
+        $score = round(
+            ($result['matched_count'] / max($result['total_skills'], 1)) * 100,
+            2
+        );
+
+        // 6️⃣ Save score to user
         $user = auth()->user();
-        $user->resume_score = round(($result['matched_count'] / $result['total_skills']) * 100, 2);
+        $user->resume_score = $score;
         $user->save();
 
+        // 7️⃣ Enforce score rule
+        if ($score < 30) {
+            return redirect()
+                ->route('resume.upload')
+                ->with('error', 'Your resume score is too low to take the assessment.');
+        }
 
-        // 5️⃣ Redirect with result
+        // 8️⃣ Success → go to dashboard (assessment access via middleware)
         return redirect()
-            ->route('assessment.instructions', $result['assessment']->id)
-            ->with('matched_count', $result['matched_count'])
-            ->with('total_skills', $result['total_skills']);
+            ->route('dashboard')
+            ->with('success', 'Resume uploaded successfully. You may now take the assessment.');
     }
 
+    /**
+     * Find best matching assessment
+     */
     private function matchAssessment(string $resumeText): ?array
     {
         $bestMatch = null;
         $highestMatch = 0;
 
-        // Eager load skills for better performance
+        // Load assessments with skills
         $assessments = Assessment::with('skills')->get();
 
         foreach ($assessments as $assessment) {
@@ -86,9 +107,9 @@ class ResumeController extends Controller
             if ($matched > $highestMatch) {
                 $highestMatch = $matched;
                 $bestMatch = [
-                    'assessment' => $assessment,
-                    'matched_count' => $matched,
-                    'total_skills' => $assessment->skills->count(),
+                    'assessment'     => $assessment,
+                    'matched_count'  => $matched,
+                    'total_skills'   => $assessment->skills->count(),
                 ];
             }
         }

@@ -2,42 +2,51 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class AssessmentResult extends Model
 {
-    use HasFactory;
-
     protected $fillable = [
         'user_id',
         'assessment_id',
         'score',
+        'status',
         'started_at',
         'submitted_at',
+        'last_activity_at',
     ];
 
-    /**
-     * Cast timestamps to Carbon instances
-     */
     protected $casts = [
-        'started_at'   => 'datetime',
-        'submitted_at' => 'datetime',
+        'started_at'       => 'datetime',
+        'submitted_at'     => 'datetime',
+        'last_activity_at' => 'datetime',
     ];
 
-    /**
-     * The user who took this assessment
-     */
+    /* ================= RELATIONSHIPS ================= */
+
     public function user()
     {
         return $this->belongsTo(User::class);
     }
 
-    /**
-     * The assessment associated with this result
-     */
     public function assessment()
     {
         return $this->belongsTo(Assessment::class);
     }
+
+    /* ================= HELPERS ================= */
+
+    public function isCompleted(): bool
+    {
+        return $this->status === 'completed';
+    }
+
+    public function isInProgress(): bool
+    {
+        return $this->status === 'in_progress';
+    }
+    public function answers()
+{
+    return $this->hasMany(AssessmentAnswer::class);
+}
 }

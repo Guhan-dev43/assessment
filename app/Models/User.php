@@ -19,6 +19,7 @@ class User extends Authenticatable
         'avatar',
         'role',
         'resume_score',
+        'is_allowed',     // ✅ ADDED
     ];
 
     /**
@@ -26,6 +27,13 @@ class User extends Authenticatable
      */
     protected $hidden = [
         'remember_token',
+    ];
+
+    /**
+     * Attribute casting
+     */
+    protected $casts = [
+        'is_allowed' => 'boolean', // ✅ IMPORTANT
     ];
 
     /**
@@ -39,5 +47,13 @@ class User extends Authenticatable
     public function isCandidate(): bool
     {
         return $this->role === 'candidate';
+    }
+
+    /**
+     * Relationships
+     */
+    public function assessmentResults()
+    {
+        return $this->hasMany(\App\Models\AssessmentResult::class);
     }
 }

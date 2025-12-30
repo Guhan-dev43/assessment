@@ -11,15 +11,27 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // 👇 Register NoCache middleware for all web routes
+
+        /*
+        |--------------------------------------------------------------------------
+        | Global Web Middleware
+        |--------------------------------------------------------------------------
+        */
         $middleware->appendToGroup('web', [
             \App\Http\Middleware\NoCache::class,
         ]);
 
-        // 👇 Register route aliases for custom middleware
+        /*
+        |--------------------------------------------------------------------------
+        | Middleware Aliases (Route Middleware)
+        |--------------------------------------------------------------------------
+        */
         $middleware->alias([
             'nocache'   => \App\Http\Middleware\NoCache::class,
             'eligible'  => \App\Http\Middleware\CheckAssessmentEligibility::class,
+            'is_admin'  => \App\Http\Middleware\IsAdmin::class, // 👈 REQUIRED
+            'allowed_user' => \App\Http\Middleware\CheckUserAllowed::class,
+
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
